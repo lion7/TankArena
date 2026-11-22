@@ -23,6 +23,8 @@ data class TankState(
     val vy: Float = 0f,
     val bodyDirection: Int = 0,
     val turretDirection: Int = 0,
+    /** Extended's smooth turret: the turret's fine angle (1024 to a turn); -1: [turretDirection]. */
+    val turretAngle: Int = -1,
     val armor: Int = 0,
     val alive: Boolean = true,
     val invulnerable: Boolean = false,

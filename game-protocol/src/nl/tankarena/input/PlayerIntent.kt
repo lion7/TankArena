@@ -25,4 +25,9 @@ data class PlayerIntentFrame(
      */
     val pointX: Int = -1,
     val pointY: Int = -1,
+    /**
+     * Extended (mouse, second stick): the exact way the player points the turret, as a fine angle
+     * (1024 to a turn, north 0, clockwise); -1 for none. Only Extended's smooth turret uses it.
+     */
+    val aimAngle: Int = -1,
 )

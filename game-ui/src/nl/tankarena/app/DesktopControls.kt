@@ -349,6 +349,7 @@ internal class DesktopControls {
         // Without a mouse direction the aim stays what a stick gave (the touch controller, a pad).
         var aimX = state.aimX
         var aimY = state.aimY
+        var aimAngle = state.aimAngle
         if (mouse.pointing && tank != null) {
             val dx = (mouse.worldX - tank.x).toDouble()
             val dy = (mouse.worldY - tank.y).toDouble()
@@ -356,6 +357,7 @@ internal class DesktopControls {
             if (distance > MOUSE_DEAD_ZONE_PX) {
                 aimX = (dx * 100 / distance).toInt()
                 aimY = (dy * 100 / distance).toInt()
+                aimAngle = nl.tankarena.core.LegacyDirections.fineFromAngle(dx.toInt(), dy.toInt())
             }
         }
         if (wheelTicks > 0) {
@@ -371,6 +373,7 @@ internal class DesktopControls {
             shield = state.shield || mouse.secondary,
             aimX = aimX,
             aimY = aimY,
+            aimAngle = aimAngle,
             weaponLeft = state.weaponLeft || (holding && wheelStep < 0),
             weaponRight = state.weaponRight || (holding && wheelStep > 0),
             pointX = if (fire && mouse.pointing) mouse.worldX else -1,

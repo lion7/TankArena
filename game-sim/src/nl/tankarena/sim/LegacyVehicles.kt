@@ -88,6 +88,17 @@ fun rotate(direction: Int, offset: Pair<Int, Int>): Pair<Int, Int> {
         Math.round(DetMath.sin(angle) * x + DetMath.cos(angle) * y).toInt()
 }
 
+/** [rotate] by a fine angle (1024 to a turn); whole directions go through [rotate] itself. */
+fun rotateFine(angle: Int, offset: Pair<Int, Int>): Pair<Int, Int> {
+    if (angle % nl.tankarena.core.LegacyDirections.FINE_PER_STEP == 0) {
+        return rotate(angle / nl.tankarena.core.LegacyDirections.FINE_PER_STEP, offset)
+    }
+    val a = nl.tankarena.core.LegacyDirections.normalizeFine(angle) * 2.0 * Math.PI / nl.tankarena.core.LegacyDirections.FINE_STEPS
+    val (x, y) = offset
+    return Math.round(DetMath.cos(a) * x - DetMath.sin(a) * y).toInt() to
+        Math.round(DetMath.sin(a) * x + DetMath.cos(a) * y).toInt()
+}
+
 /** Per-vehicle data from `tank[]` in original/src/data/tanks.c, indexed by the legacy vehicle number that scenes store as `tankType`. */
 object LegacyVehicles {
     fun spec(tankType: Int): VehicleSpec =

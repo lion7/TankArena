@@ -35,6 +35,8 @@ data class InputState(
     val pointY: Int = -1,
     /** Extended: the button for the next friendly vehicle, held. */
     val nextTank: Boolean = false,
+    /** The exact turret direction from a mouse (fine angle, 1024 to a turn); -1: from [aimX]/[aimY]. */
+    val aimAngle: Int = -1,
 ) {
     val hasStick: Boolean get() = stickX != 0 || stickY != 0 || aimHeld || weaponHeld
 
@@ -60,6 +62,7 @@ data class InputState(
         pointX = if (other.pointX >= 0) other.pointX else pointX,
         pointY = if (other.pointX >= 0) other.pointY else pointY,
         nextTank = nextTank || other.nextTank,
+        aimAngle = if (other.aimAngle >= 0) other.aimAngle else aimAngle,
     )
 }
 
@@ -114,10 +117,11 @@ object ControlMapping {
     private fun aimWithStick(s: InputState, frame: InputFrame, heading: Heading?, sensitivity: Int): InputFrame {
         if (s.aimX * s.aimX + s.aimY * s.aimY <= sensitivity * sensitivity) return frame
         if (heading == null) return frame.copy(aimLeft = s.aimX < -sensitivity, aimRight = s.aimX > sensitivity)
-        val wanted = LegacyDirections.fromAngle(s.aimX, s.aimY)
-        if (wanted == heading.turret) return frame.copy(aimLeft = false, aimRight = false)
+        val fine = if (s.aimAngle >= 0) s.aimAngle else LegacyDirections.fineFromAngle(s.aimX, s.aimY)
+        val wanted = if (s.aimAngle >= 0) LegacyDirections.fromFine(fine) else LegacyDirections.fromAngle(s.aimX, s.aimY)
+        if (wanted == heading.turret) return frame.copy(aimLeft = false, aimRight = false, aimAngle = fine)
         val left = ((heading.turret - wanted) and 15) < 8
-        return frame.copy(aimLeft = left, aimRight = !left)
+        return frame.copy(aimLeft = left, aimRight = !left, aimAngle = fine)
     }
 
     /** Legacy copy_controls_relative(): keys as they are; the stick past the dead zone like the keys. */

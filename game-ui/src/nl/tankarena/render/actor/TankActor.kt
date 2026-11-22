@@ -1,7 +1,10 @@
 package nl.tankarena.render.actor
 
 import nl.tankarena.render.PictureCache
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.rotate
+import nl.tankarena.core.LegacyDirections
 import nl.tankarena.content.LEGACY_TILE_SIZE
 import nl.tankarena.content.LegacySpriteResources
 import nl.tankarena.protocol.snapshot.TankState
@@ -25,7 +28,8 @@ internal class TankActor(
 ) {
     private var tankType: Int = 0
     private var bodyDirection: Int = 0
-    private var turretDirection: Int = 0
+    /** The turret's fine angle (1024 to a turn); between the 16 frames with Extended's smooth turret. */
+    private var turretAngle: Int = 0
     private var alive: Boolean = true
     private var shielded: Boolean = false
     private var height: Int = 1
@@ -49,7 +53,7 @@ internal class TankActor(
         chopper = state.chopper
         tankType = state.tankType
         bodyDirection = state.bodyDirection
-        turretDirection = state.turretDirection
+        turretAngle = if (state.turretAngle >= 0) state.turretAngle else LegacyDirections.toFine(state.turretDirection)
         alive = state.alive
         shielded = state.shielded
         height = state.height
@@ -94,8 +98,13 @@ internal class TankActor(
         if (height < 1 || !alive) {
             null
         } else {
-            LegacySpriteResources.nameForTankBody(tankType, TURRET_FRAME_OFFSET + LegacySpriteResources.tankBodyFrameForFacing(turretDirection))
+            LegacySpriteResources.nameForTankBody(tankType, TURRET_FRAME_OFFSET + LegacyDirections.fromFine(turretAngle))
         }
+
+    /** How far the turret is past its frame (the nearest of the 16), in degrees: within ±11.25. */
+    private fun turretLeftoverDegrees(): Float =
+        LegacyDirections.fineDelta(LegacyDirections.toFine(LegacyDirections.fromFine(turretAngle)), turretAngle) *
+            360f / LegacyDirections.FINE_STEPS
 
     // Drawn for every vehicle in every frame: no lists, so nothing to collect afterwards.
     override fun DrawScope.draw() {
@@ -106,12 +115,28 @@ internal class TankActor(
         val turret = turretName()?.let(sprites::findResource)?.let(pictures::get)
         // Legacy write_tank(): above the ground a vehicle casts its shadow `h` right and `2h` down,
         // a helicopter's rotor too.
+        // The turret frames turn about the tile's centre; Extended's smooth turret turns the nearest
+        // one the rest of the way.
+        val leftover = turretLeftoverDegrees()
+        val pivot = LEGACY_TILE_SIZE / 2f
         if (height > 1) {
             drawLegacyShadow(body, height, 2 * height)
-            if (chopper && turret != null) drawLegacyShadow(turret, height, 2 * height)
+            if (chopper && turret != null) {
+                rotate(leftover, pivot = Offset(pivot + height, pivot + 2 * height)) {
+                    drawLegacyShadow(turret, height, 2 * height)
+                }
+            }
         }
         drawSprite(body, x = 0f, y = 0f, width = LEGACY_TILE_SIZE, height = LEGACY_TILE_SIZE)
-        if (turret != null) drawSprite(turret, x = 0f, y = 0f, width = LEGACY_TILE_SIZE, height = LEGACY_TILE_SIZE)
+        if (turret != null) {
+            if (leftover == 0f) {
+                drawSprite(turret, x = 0f, y = 0f, width = LEGACY_TILE_SIZE, height = LEGACY_TILE_SIZE)
+            } else {
+                rotate(leftover, pivot = Offset(pivot, pivot)) {
+                    drawSprite(turret, x = 0f, y = 0f, width = LEGACY_TILE_SIZE, height = LEGACY_TILE_SIZE)
+                }
+            }
+        }
         // Legacy write_tank(): the ARMOR ring while the shield key works or the start shield blinks on.
         if (shielded && alive && height >= 1) {
             sprites.findResource(SHIELD_SPRITE)?.let(pictures::get)?.let { ring ->

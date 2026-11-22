@@ -10,6 +10,7 @@ import nl.tankarena.protocol.snapshot.TankState
 import nl.tankarena.protocol.snapshot.TrainState
 import nl.tankarena.protocol.snapshot.TurretState
 import nl.tankarena.protocol.snapshot.ZeppelinState
+import nl.tankarena.core.LegacyDirections
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -25,7 +26,11 @@ internal fun interpolate(previous: ServerFrame, next: ServerFrame, alpha: Float)
     fun moved(state: ActorState): ActorState {
         val old = before[state.actorId] ?: return state
         return when {
-            state is TankState && old is TankState -> state.copy(x = lerp(old.x, state.x), y = lerp(old.y, state.y))
+            state is TankState && old is TankState -> state.copy(
+                x = lerp(old.x, state.x),
+                y = lerp(old.y, state.y),
+                turretAngle = lerpAngle(old.fineTurretAngle, state.fineTurretAngle, alpha),
+            )
             state is ProjectileState && old is ProjectileState -> state.copy(x = lerp(old.x, state.x), y = lerp(old.y, state.y))
             state is ManState && old is ManState -> state.copy(x = lerp(old.x, state.x), y = lerp(old.y, state.y))
             state is FlamePartState && old is FlamePartState -> state.copy(x = lerp(old.x, state.x), y = lerp(old.y, state.y))
@@ -47,6 +52,19 @@ internal fun interpolate(previous: ServerFrame, next: ServerFrame, alpha: Float)
             )
         },
     )
+}
+
+private val TankState.fineTurretAngle: Int
+    get() = if (turretAngle >= 0) turretAngle else LegacyDirections.toFine(turretDirection)
+
+/**
+ * A fine angle [alpha] of the short way from [a] to [b]. More than one of the 16 directions in a step
+ * is a jump (a respawn, a vehicle switch), shown where it ends.
+ */
+internal fun lerpAngle(a: Int, b: Int, alpha: Float): Int {
+    val delta = LegacyDirections.fineDelta(a, b)
+    if (abs(delta) > LegacyDirections.FINE_PER_STEP) return b
+    return LegacyDirections.normalizeFine(a + (delta * alpha).roundToInt())
 }
 
 /** Further than this between two steps is a jump, not movement. */

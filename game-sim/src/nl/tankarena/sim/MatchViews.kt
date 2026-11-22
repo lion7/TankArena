@@ -174,6 +174,7 @@ internal fun Match.projectToWireState(actor: SceneObject<*>, id: Long): ActorSta
                 vy = actor.velocityY,
                 bodyDirection = actor.bodyDirection,
                 turretDirection = actor.turretDirection,
+                turretAngle = actor.turretAngle,
                 armor = actor.armor,
                 alive = actor.armor > 0,
                 invulnerable = actor.invulnerableTicks > 0,

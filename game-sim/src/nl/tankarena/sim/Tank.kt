@@ -170,8 +170,19 @@ class Tank(state: State) :
 
     var bodyDirection: Int = state.bodyDirection
         private set
-    var turretDirection: Int = state.turretDirection
+    /**
+     * Where the turret points as a fine angle (1024 to a turn, [LegacyDirections.FINE_STEPS]). In
+     * Classic it only ever holds whole directions; [RuleFlags.smoothTurret] turns it smoothly.
+     */
+    var turretAngle: Int = state.turretAngle.takeIf { it >= 0 }?.let(LegacyDirections::normalizeFine)
+        ?: LegacyDirections.toFine(state.turretDirection)
         private set
+    /** The nearest of the 16 directions to [turretAngle]: what the original's rules and pictures use. */
+    var turretDirection: Int
+        get() = LegacyDirections.fromFine(turretAngle)
+        private set(value) {
+            turretAngle = LegacyDirections.toFine(value)
+        }
     /** Human player driving this tank, or -1. Mutable so control can move between friendly tanks. */
     /** See [State.padPlayer]. */
     val padPlayer: Int = state.padPlayer
@@ -480,9 +491,11 @@ class Tank(state: State) :
         val weaponKind: Int = WEAPON_MAIN,
         /** Legacy `b->safety`: pixels flown before the shot can hit anything. */
         val safetyPx: Int = 0,
+        /** The exact way it flies as a fine angle; [direction] is the nearest of the 16 (its picture). */
+        val angle: Int = LegacyDirections.toFine(direction),
     ) {
-        val velocityX: Float get() = LegacyDirections.unitVector(direction).first * speed
-        val velocityY: Float get() = LegacyDirections.unitVector(direction).second * speed
+        val velocityX: Float get() = LegacyDirections.unitVectorFine(angle).first * speed
+        val velocityY: Float get() = LegacyDirections.unitVectorFine(angle).second * speed
         val ttlTicks: Int get() = (rangePx / speed).roundToInt().coerceAtLeast(1)
     }
 
@@ -651,7 +664,9 @@ class Tank(state: State) :
         night: Boolean = false,
         cheats: Cheats = Cheats(),
         pointerMarker: Boolean = false,
+        smoothTurret: Boolean = false,
     ) {
+        this.smoothTurret = smoothTurret
         lockMaxX = maxX
         lockMaxY = maxY
         dualMode = dual
@@ -662,6 +677,9 @@ class Tank(state: State) :
 
     /** [RuleFlags.pointerMarker]: the marker goes where the player points. */
     private var pointerMarker: Boolean = false
+
+    /** [RuleFlags.smoothTurret]: the turret turns smoothly, towards the exact aim direction. */
+    private var smoothTurret: Boolean = false
 
     private var cheats: Cheats = Cheats()
 
@@ -745,6 +763,10 @@ class Tank(state: State) :
     /** Direction the main gun, flamer and mortar fire in: the turret only for `MAIN_TURRET` vehicles. */
     val aimDirection: Int
         get() = if (turretMode == TurretMode.TURRET) turretDirection else bodyDirection
+
+    /** [aimDirection] as a fine angle: between the 16 directions with [RuleFlags.smoothTurret]. */
+    val aimAngle: Int
+        get() = if (turretMode == TurretMode.TURRET) turretAngle else LegacyDirections.toFine(bodyDirection)
 
     /** Speed in px/s (legacy `motion.v`). */
     val speed: Float get() = hypot(velocityX, velocityY)
@@ -990,6 +1012,8 @@ class Tank(state: State) :
         body = body,
         bodyDirection = bodyDirection,
         turretDirection = turretDirection,
+        // Only written between two of the 16 directions, so scenes and maps stay as they were.
+        turretAngle = if (turretAngle % LegacyDirections.FINE_PER_STEP == 0) -1 else turretAngle,
         playerIndex = playerIndex,
         controllerId = controllerId,
         ref = ref,
@@ -1063,7 +1087,10 @@ class Tank(state: State) :
                 turretDirection = LegacyDirections.stepRight(turretDirection)
                 return
             }
-            TurretMode.TURRET -> Unit
+            TurretMode.TURRET -> if (smoothTurret) {
+                stepSmoothTurret()
+                return
+            }
         }
         turretTurnCooldownTicks = turretTurnCooldownTicks.afterStep()
         if (turretTurnCooldownTicks > 0) return
@@ -1078,6 +1105,24 @@ class Tank(state: State) :
                 turretTurnCooldownTicks = spec.motion.rotation
             }
         }
+    }
+
+    /**
+     * [RuleFlags.smoothTurret]: as fast as the original's turret (a direction every `rotation`
+     * ticks, rounded up to whole steps), but a little every step; towards the pointed direction
+     * when there is one, stopping on it, else left or right with the keys.
+     */
+    private fun stepSmoothTurret() {
+        val stepsPerDirection = ((spec.motion.rotation + STEP_TICKS - 1) / STEP_TICKS).coerceAtLeast(1)
+        val rate = (LegacyDirections.FINE_PER_STEP + stepsPerDirection / 2) / stepsPerDirection
+        val target = pendingIntent.aimAngle
+        val turn = when {
+            target >= 0 -> LegacyDirections.fineDelta(turretAngle, target).coerceIn(-rate, rate)
+            pendingIntent.aimLeft && !pendingIntent.aimRight -> -rate
+            pendingIntent.aimRight && !pendingIntent.aimLeft -> rate
+            else -> 0
+        }
+        turretAngle = LegacyDirections.normalizeFine(turretAngle + turn)
     }
 
     /**
@@ -1452,7 +1497,7 @@ class Tank(state: State) :
     /** A point on the turret, which sits at `turret.loc` on the hull and points along [aimDirection]. */
     private fun onTurret(offset: Pair<Int, Int>): Pair<Int, Int> {
         val (tx, ty) = rotate(bodyDirection, spec.turretOffset)
-        val (x, y) = rotate(aimDirection, offset)
+        val (x, y) = rotateFine(aimAngle, offset)
         return positionX + tx + x to positionY + ty + y
     }
 
@@ -1469,7 +1514,7 @@ class Tank(state: State) :
      * from a plane a bomb that falls 10 px forward per unit of height.
      */
     private fun fireMortar() {
-        val (fx, fy) = LegacyDirections.unitVector(aimDirection)
+        val (fx, fy) = LegacyDirections.unitVectorFine(aimAngle)
         val (ox, oy) = nextMainBarrel()
         if (kind == VehicleKind.PLANE) {
             val fallPx = PLANE_BOMB_PX_PER_HEIGHT * height
@@ -1632,11 +1677,11 @@ class Tank(state: State) :
         val range = if (dualMode) MAIN_GUN_DUAL_RANGE_PX else MAIN_GUN_RANGE_PX
         val (ox, oy) = nextMainBarrel()
         if (spec.mainGunHitType == "HT_SROCK") {
-            pendingFireRequests += bulletRequest(ox, oy, aimDirection, range, powerFor(WEAPON_MAIN), SHOT_SMALL_ROCKET)
+            pendingFireRequests += bulletRequest(ox, oy, aimAngle, range, powerFor(WEAPON_MAIN), SHOT_SMALL_ROCKET)
                 .copy(safetyPx = SROCK_SAFETY_PX)
             return
         }
-        pendingFireRequests += bulletRequest(ox, oy, aimDirection, range, powerFor(WEAPON_MAIN), WEAPON_MAIN)
+        pendingFireRequests += bulletRequest(ox, oy, aimAngle, range, powerFor(WEAPON_MAIN), WEAPON_MAIN)
         pendingEffects += GameEvent.Effect(EffectKind.FIRE, ox, oy)
     }
 
@@ -1647,7 +1692,7 @@ class Tank(state: State) :
         val guns = spec.chainGuns.ifEmpty { listOf(0 to -12) }
         for (gun in if (extraGun && guns.size < 4) guns + (0 to 0) else guns) {
             val (ox, oy) = onHull(gun)
-            pendingFireRequests += bulletRequest(ox, oy, bodyDirection, CHAIN_GUN_RANGE_PX, powerFor(WEAPON_CHAIN), WEAPON_CHAIN)
+            pendingFireRequests += bulletRequest(ox, oy, LegacyDirections.toFine(bodyDirection), CHAIN_GUN_RANGE_PX, powerFor(WEAPON_CHAIN), WEAPON_CHAIN)
             pendingEffects += GameEvent.Effect(EffectKind.SFIRE, ox, oy)
         }
     }
@@ -1659,6 +1704,7 @@ class Tank(state: State) :
             originX = ox,
             originY = oy,
             direction = aimDirection,
+            angle = aimAngle,
             speed = FLAME_SPEED * TICK_SECONDS,
             rangePx = FLAME_RANGE_PX,
             damage = powerFor(WEAPON_FLAME),
@@ -1670,13 +1716,14 @@ class Tank(state: State) :
      * Legacy create_bullet(): 200 px/s plus the tank's own velocity (but at least 75 px/s), with
      * the range scaled by the same factor.
      */
-    private fun bulletRequest(ox: Int, oy: Int, direction: Int, range: Int, damage: Int, weapon: Int): FireRequest {
-        val (fx, fy) = LegacyDirections.unitVector(direction)
+    private fun bulletRequest(ox: Int, oy: Int, angle: Int, range: Int, damage: Int, weapon: Int): FireRequest {
+        val (fx, fy) = LegacyDirections.unitVectorFine(angle)
         val bulletSpeed = hypot(velocityX + fx * BULLET_SPEED, velocityY + fy * BULLET_SPEED).coerceAtLeast(MIN_BULLET_SPEED)
         return FireRequest(
             originX = ox,
             originY = oy,
-            direction = direction,
+            direction = LegacyDirections.fromFine(angle),
+            angle = angle,
             speed = bulletSpeed * TICK_SECONDS,
             rangePx = (range * bulletSpeed / BULLET_SPEED).roundToInt(),
             damage = damage,
@@ -1898,6 +1945,8 @@ class Tank(state: State) :
         @SerialName("body") val body: BoxBody = BoxBody(),
         @SerialName("bodyDirection") val bodyDirection: Int = 0,
         @SerialName("turretDirection") val turretDirection: Int = 0,
+        /** Fine turret angle (1024 to a turn); -1 (older scenes): [turretDirection]. */
+        @SerialName("turretAngle") val turretAngle: Int = -1,
         @SerialName("playerIndex") val playerIndex: Int = -1,
         @SerialName("controllerId") val controllerId: Int = -1,
         @SerialName("ref") val ref: Int = 0,

@@ -29,7 +29,7 @@ enum class Ruleset {
             CLASSIC -> RuleFlags()
             EXTENDED -> RuleFlags(
                 stackedComputerVehiclesSurvive = true, oneVehiclePerPlayer = true, teams = true, pointerMarker = true,
-                shortRockets = true, sheltersStopRockets = true,
+                shortRockets = true, sheltersStopRockets = true, smoothTurret = true,
             )
         }
 }
@@ -68,6 +68,12 @@ data class RuleFlags(
     val shortRockets: Boolean = false,
     /** A vehicle on a SHELTER tile takes no damage from a rocket, as the original's shelters keep out A-bombs. */
     val sheltersStopRockets: Boolean = false,
+    /**
+     * A turret vehicle's turret turns smoothly (1024 directions instead of the original's 16), at
+     * the original's speed, towards the exact way the mouse or second stick points; the main gun,
+     * flamer and mortar fire that exact way.
+     */
+    val smoothTurret: Boolean = false,
 )
 
 /**
@@ -83,5 +89,6 @@ data class RuleFlags(
  * 8: Classic v15 (hand-over once the destroyed vehicle is done dying).
  * 9: Classic v16 (destroyed structures without a ruined picture are gone).
  * 10: rockets fly 1200 px and do not hurt in a shelter.
+ * 11: the turret turns smoothly towards where the player points, and fires that exact way.
  */
-const val EXTENDED_RULES_VERSION: Int = 10
+const val EXTENDED_RULES_VERSION: Int = 11

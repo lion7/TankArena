@@ -61,16 +61,21 @@ One game core with a **ruleset**, `Ruleset.CLASSIC` or `Ruleset.EXTENDED` (`:gam
 - **Extended's presentation** (each a setting, on by default): the picture fills the window; on a
   wide window the virtual screen grows to up to 1280 legacy pixels across, so the map windows show
   more of the map; **smooth motion** draws vehicles, shots and cameras between the 33 steps a second,
-  one step (30 ms) late, snapping on jumps (`StepInterpolation`).
+  one step (30 ms) late, snapping on jumps (`StepInterpolation`); turrets turn between steps too.
 - **Rule changes are flags** of `RuleFlags`, each named and documented, never ad-hoc `if`s. Classic has
-  every flag off. Extended has six:
+  every flag off. Extended has seven:
   - `stackedComputerVehiclesSurvive`: computer vehicles that overlap at the start do not destroy each
     other;
   - `oneVehiclePerPlayer`: in player vs player each player gets one vehicle, not one per pad;
   - `teams`: up to four players as two teams ([ADR 0027](0027-four-players-two-teams.md));
   - `pointerMarker`: the rocket marker follows the mouse ([ADR 0029](0029-extended-controls.md)).
   - `shortRockets`: a rocket gives up after 1200 px (about 8 s) instead of 3300 px (about 24 s);
-  - `sheltersStopRockets`: a vehicle on a shelter tile takes no damage from a rocket.
+  - `sheltersStopRockets`: a vehicle on a shelter tile takes no damage from a rocket;
+  - `smoothTurret`: a turret vehicle's turret turns smoothly, at the original's speed, towards the
+    exact way the mouse or second stick points, and the main gun, flamer and mortar fire that way. The
+    angle is an integer, 1024 to a turn (64 per original direction, so Classic's 16 map onto it
+    exactly). Snapshots carry it as `turretAngle`, and the renderer draws the nearest of the 16 turret
+    frames, rotated by the rest (at most ±11.25°) about the tile's centre.
 - **A rules version per ruleset:** `GAME_RULES_VERSION` (Classic) and `EXTENDED_RULES_VERSION`. A
   Classic change bumps both; an Extended-only change bumps only Extended. Recordings store the
   ruleset (older ones read as Classic).

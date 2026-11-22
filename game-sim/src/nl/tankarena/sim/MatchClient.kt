@@ -92,6 +92,7 @@ private fun InputFrame.toIntent(): PlayerIntentFrame = PlayerIntentFrame(
     nextTank = nextTank,
     pointX = pointX,
     pointY = pointY,
+    aimAngle = aimAngle,
 )
 
 /**

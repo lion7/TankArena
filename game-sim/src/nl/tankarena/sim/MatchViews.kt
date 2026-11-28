@@ -173,6 +173,7 @@ internal fun Match.projectToWireState(actor: SceneObject<*>, id: Long): ActorSta
                 vx = actor.velocityX,
                 vy = actor.velocityY,
                 bodyDirection = actor.bodyDirection,
+                bodyAngle = actor.bodyAngle,
                 turretDirection = actor.turretDirection,
                 turretAngle = actor.turretAngle,
                 armor = actor.armor,

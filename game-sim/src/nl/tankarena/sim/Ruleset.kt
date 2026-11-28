@@ -30,6 +30,7 @@ enum class Ruleset {
             EXTENDED -> RuleFlags(
                 stackedComputerVehiclesSurvive = true, oneVehiclePerPlayer = true, teams = true, pointerMarker = true,
                 shortRockets = true, sheltersStopRockets = true, smoothTurret = true,
+                smoothHull = true,
             )
         }
 }
@@ -74,6 +75,13 @@ data class RuleFlags(
      * flamer and mortar fire that exact way.
      */
     val smoothTurret: Boolean = false,
+    /**
+     * A player's vehicle's hull turns smoothly too (1024 directions), at the original's speed,
+     * towards the exact way a stick steers with direct steering, and drives that exact way. Its
+     * picture and mask are the nearest of the 16. The computer's vehicles, whose steering thinks in
+     * the 16 directions, turn hull and turret by whole directions as in the original.
+     */
+    val smoothHull: Boolean = false,
 )
 
 /**
@@ -90,5 +98,7 @@ data class RuleFlags(
  * 9: Classic v16 (destroyed structures without a ruined picture are gone).
  * 10: rockets fly 1200 px and do not hurt in a shelter.
  * 11: the turret turns smoothly towards where the player points, and fires that exact way.
+ * 12: the hull turns smoothly too, towards the exact way a stick steers; the computer's vehicles
+ *     turn hull and turret by whole directions again.
  */
-const val EXTENDED_RULES_VERSION: Int = 11
+const val EXTENDED_RULES_VERSION: Int = 12

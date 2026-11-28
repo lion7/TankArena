@@ -64,6 +64,7 @@ internal fun Match.manageWrecks() {
             cheats = cheats,
             pointerMarker = ruleset.flags.pointerMarker,
             smoothTurret = ruleset.flags.smoothTurret,
+            smoothHull = ruleset.flags.smoothHull,
         )
         wreck.surroundings = tank.surroundings
         objects.add(listOf(wreck))

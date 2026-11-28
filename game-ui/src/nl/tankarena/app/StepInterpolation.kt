@@ -29,6 +29,7 @@ internal fun interpolate(previous: ServerFrame, next: ServerFrame, alpha: Float)
             state is TankState && old is TankState -> state.copy(
                 x = lerp(old.x, state.x),
                 y = lerp(old.y, state.y),
+                bodyAngle = lerpAngle(old.fineBodyAngle, state.fineBodyAngle, alpha),
                 turretAngle = lerpAngle(old.fineTurretAngle, state.fineTurretAngle, alpha),
             )
             state is ProjectileState && old is ProjectileState -> state.copy(x = lerp(old.x, state.x), y = lerp(old.y, state.y))
@@ -53,6 +54,9 @@ internal fun interpolate(previous: ServerFrame, next: ServerFrame, alpha: Float)
         },
     )
 }
+
+private val TankState.fineBodyAngle: Int
+    get() = if (bodyAngle >= 0) bodyAngle else LegacyDirections.toFine(bodyDirection)
 
 private val TankState.fineTurretAngle: Int
     get() = if (turretAngle >= 0) turretAngle else LegacyDirections.toFine(turretDirection)

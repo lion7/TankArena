@@ -122,4 +122,5 @@ private infix fun InputFrame.latch(next: InputFrame) = next.copy(
     pointX = if (next.pointX >= 0) next.pointX else pointX,
     pointY = if (next.pointX >= 0) next.pointY else pointY,
     aimAngle = if (next.aimAngle >= 0) next.aimAngle else aimAngle,
+    driveAngle = if (next.driveAngle >= 0) next.driveAngle else driveAngle,
 )

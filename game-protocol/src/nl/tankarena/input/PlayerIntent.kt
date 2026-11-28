@@ -30,4 +30,9 @@ data class PlayerIntentFrame(
      * (1024 to a turn, north 0, clockwise); -1 for none. Only Extended's smooth turret uses it.
      */
     val aimAngle: Int = -1,
+    /**
+     * Extended (direct steering with a stick): the exact way the player steers the hull, as a fine
+     * angle (1024 to a turn); -1 for none. Only Extended's smooth hull uses it.
+     */
+    val driveAngle: Int = -1,
 )

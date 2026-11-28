@@ -168,8 +168,19 @@ class Tank(state: State) :
 
     // Structures and other vehicles are handled by the legacy movement rules in advancePosition().
 
-    var bodyDirection: Int = state.bodyDirection
+    /**
+     * Which way the hull faces as a fine angle (1024 to a turn, [LegacyDirections.FINE_STEPS]). In
+     * Classic it only ever holds whole directions; [RuleFlags.smoothHull] turns it smoothly.
+     */
+    var bodyAngle: Int = state.bodyAngle.takeIf { it >= 0 }?.let(LegacyDirections::normalizeFine)
+        ?: LegacyDirections.toFine(state.bodyDirection)
         private set
+    /** The nearest of the 16 directions to [bodyAngle]: the hull picture, its mask and the computer's steering. */
+    var bodyDirection: Int
+        get() = LegacyDirections.fromFine(bodyAngle)
+        private set(value) {
+            bodyAngle = LegacyDirections.toFine(value)
+        }
     /**
      * Where the turret points as a fine angle (1024 to a turn, [LegacyDirections.FINE_STEPS]). In
      * Classic it only ever holds whole directions; [RuleFlags.smoothTurret] turns it smoothly.
@@ -417,7 +428,7 @@ class Tank(state: State) :
         var x = positionX
         var y = positionY
         val d1 = if (turretMode == TurretMode.TURRET) {
-            val (tx, ty) = rotate(bodyDirection, spec.turretOffset)
+            val (tx, ty) = rotateFine(bodyAngle, spec.turretOffset)
             x += tx
             y += ty
             turretDirection
@@ -452,7 +463,7 @@ class Tank(state: State) :
     /** Legacy `motion.v`: speed along the hull, negative when reversing (px/s). */
     internal val forwardSpeed: Float
         get() {
-            val (fx, fy) = LegacyDirections.unitVector(bodyDirection)
+            val (fx, fy) = LegacyDirections.unitVectorFine(bodyAngle)
             return velocityX * fx + velocityY * fy
         }
     private var turretTurnCooldownTicks: Int = 0
@@ -540,9 +551,14 @@ class Tank(state: State) :
         val power: Int,
     )
 
-    fun applyIntent(intent: PlayerIntentFrame) {
+    /** [byComputer]: the computer drives it, in the original's whole directions even in Extended. */
+    fun applyIntent(intent: PlayerIntentFrame, byComputer: Boolean = false) {
         pendingIntent = intent
+        computerDriven = byComputer
     }
+
+    /** Set with each intent: the computer's steering thinks in the 16 directions, so it turns by them. */
+    private var computerDriven: Boolean = false
 
     fun queueDamage(amount: Int) {
         if (amount <= 0) return
@@ -665,8 +681,10 @@ class Tank(state: State) :
         cheats: Cheats = Cheats(),
         pointerMarker: Boolean = false,
         smoothTurret: Boolean = false,
+        smoothHull: Boolean = false,
     ) {
         this.smoothTurret = smoothTurret
+        this.smoothHull = smoothHull
         lockMaxX = maxX
         lockMaxY = maxY
         dualMode = dual
@@ -680,6 +698,9 @@ class Tank(state: State) :
 
     /** [RuleFlags.smoothTurret]: the turret turns smoothly, towards the exact aim direction. */
     private var smoothTurret: Boolean = false
+
+    /** [RuleFlags.smoothHull]: the hull turns smoothly, towards the exact way the player steers. */
+    private var smoothHull: Boolean = false
 
     private var cheats: Cheats = Cheats()
 
@@ -766,7 +787,7 @@ class Tank(state: State) :
 
     /** [aimDirection] as a fine angle: between the 16 directions with [RuleFlags.smoothTurret]. */
     val aimAngle: Int
-        get() = if (turretMode == TurretMode.TURRET) turretAngle else LegacyDirections.toFine(bodyDirection)
+        get() = if (turretMode == TurretMode.TURRET) turretAngle else bodyAngle
 
     /** Speed in px/s (legacy `motion.v`). */
     val speed: Float get() = hypot(velocityX, velocityY)
@@ -1011,6 +1032,7 @@ class Tank(state: State) :
     override fun save(): State = State(
         body = body,
         bodyDirection = bodyDirection,
+        bodyAngle = if (bodyAngle % LegacyDirections.FINE_PER_STEP == 0) -1 else bodyAngle,
         turretDirection = turretDirection,
         // Only written between two of the 16 directions, so scenes and maps stay as they were.
         turretAngle = if (turretAngle % LegacyDirections.FINE_PER_STEP == 0) -1 else turretAngle,
@@ -1058,6 +1080,10 @@ class Tank(state: State) :
 
     /** Legacy left_right(): one 1/16 turn every `motion.rotation` ticks. */
     private fun stepHullTurn() {
+        if (smoothHull && !computerDriven) {
+            stepSmoothHull()
+            return
+        }
         hullTurnCooldownTicks = hullTurnCooldownTicks.afterStep()
         if (hullTurnCooldownTicks > 0) return
         when {
@@ -1079,7 +1105,7 @@ class Tank(state: State) :
         when (turretMode) {
             // Legacy aim_left()/aim_right() only act on MAIN_TURRET guns.
             TurretMode.STATIC -> {
-                turretDirection = bodyDirection
+                turretAngle = bodyAngle
                 return
             }
             // Legacy tank_effects(): MAIN_ROTATE tops spin one step per tick.
@@ -1087,7 +1113,7 @@ class Tank(state: State) :
                 turretDirection = LegacyDirections.stepRight(turretDirection)
                 return
             }
-            TurretMode.TURRET -> if (smoothTurret) {
+            TurretMode.TURRET -> if (smoothTurret && !computerDriven) {
                 stepSmoothTurret()
                 return
             }
@@ -1113,16 +1139,35 @@ class Tank(state: State) :
      * when there is one, stopping on it, else left or right with the keys.
      */
     private fun stepSmoothTurret() {
+        turretAngle = smoothTurn(turretAngle, pendingIntent.aimAngle, pendingIntent.aimLeft, pendingIntent.aimRight)
+    }
+
+    /**
+     * [RuleFlags.smoothHull]: the hull turns like the turret does with [RuleFlags.smoothTurret],
+     * towards the exact way a stick steers it (direct steering) or left and right with the keys.
+     * The picture and its mask change at the nearest of the 16 directions, as a whole turn does.
+     */
+    private fun stepSmoothHull() {
+        val before = bodyDirection
+        bodyAngle = smoothTurn(bodyAngle, pendingIntent.driveAngle, pendingIntent.turnLeft, pendingIntent.turnRight)
+        if (bodyDirection != before) resetOverlap()
+    }
+
+    /**
+     * A smooth turn from [angle]: at the original's speed (a direction every `rotation` ticks, rounded
+     * up to whole steps) but a little every step; to [target] when there is one (-1: none), stopping
+     * on it, else left or right.
+     */
+    private fun smoothTurn(angle: Int, target: Int, left: Boolean, right: Boolean): Int {
         val stepsPerDirection = ((spec.motion.rotation + STEP_TICKS - 1) / STEP_TICKS).coerceAtLeast(1)
         val rate = (LegacyDirections.FINE_PER_STEP + stepsPerDirection / 2) / stepsPerDirection
-        val target = pendingIntent.aimAngle
         val turn = when {
-            target >= 0 -> LegacyDirections.fineDelta(turretAngle, target).coerceIn(-rate, rate)
-            pendingIntent.aimLeft && !pendingIntent.aimRight -> -rate
-            pendingIntent.aimRight && !pendingIntent.aimLeft -> rate
+            target >= 0 -> LegacyDirections.fineDelta(angle, target).coerceIn(-rate, rate)
+            left && !right -> -rate
+            right && !left -> rate
             else -> 0
         }
-        turretAngle = LegacyDirections.normalizeFine(turretAngle + turn)
+        return LegacyDirections.normalizeFine(angle + turn)
     }
 
     /**
@@ -1131,7 +1176,7 @@ class Tank(state: State) :
      */
     private fun stepVelocity(thrust: Boolean) {
         val motion = spec.motion
-        val (fx, fy) = LegacyDirections.unitVector(bodyDirection)
+        val (fx, fy) = LegacyDirections.unitVectorFine(bodyAngle)
         var along = velocityX * fx + velocityY * fy
         var across = velocityX * -fy + velocityY * fx
         val driving = pendingIntent.forward != pendingIntent.reverse
@@ -1268,7 +1313,7 @@ class Tank(state: State) :
             else -> false
         }
         if (!offTheEdge) return
-        val (fx, fy) = LegacyDirections.unitVector(bodyDirection)
+        val (fx, fy) = LegacyDirections.unitVectorFine(bodyAngle)
         val along = abs(velocityX * fx + velocityY * fy)
         verticalSpeed += along / if (type.startsWith("B_")) BIG_RAMP_LIFT else SMALL_RAMP_LIFT
     }
@@ -1490,13 +1535,13 @@ class Tank(state: State) :
 
     /** A point on the hull: [offset] (north-facing, from the centre) turned with the hull. */
     private fun onHull(offset: Pair<Int, Int>): Pair<Int, Int> {
-        val (x, y) = rotate(bodyDirection, offset)
+        val (x, y) = rotateFine(bodyAngle, offset)
         return positionX + x to positionY + y
     }
 
     /** A point on the turret, which sits at `turret.loc` on the hull and points along [aimDirection]. */
     private fun onTurret(offset: Pair<Int, Int>): Pair<Int, Int> {
-        val (tx, ty) = rotate(bodyDirection, spec.turretOffset)
+        val (tx, ty) = rotateFine(bodyAngle, spec.turretOffset)
         val (x, y) = rotateFine(aimAngle, offset)
         return positionX + tx + x to positionY + ty + y
     }
@@ -1692,7 +1737,7 @@ class Tank(state: State) :
         val guns = spec.chainGuns.ifEmpty { listOf(0 to -12) }
         for (gun in if (extraGun && guns.size < 4) guns + (0 to 0) else guns) {
             val (ox, oy) = onHull(gun)
-            pendingFireRequests += bulletRequest(ox, oy, LegacyDirections.toFine(bodyDirection), CHAIN_GUN_RANGE_PX, powerFor(WEAPON_CHAIN), WEAPON_CHAIN)
+            pendingFireRequests += bulletRequest(ox, oy, bodyAngle, CHAIN_GUN_RANGE_PX, powerFor(WEAPON_CHAIN), WEAPON_CHAIN)
             pendingEffects += GameEvent.Effect(EffectKind.SFIRE, ox, oy)
         }
     }
@@ -1783,7 +1828,7 @@ class Tank(state: State) :
         if (armor > 0 && fuel > 0) {
             when (kind) {
                 VehicleKind.PLANE -> if (speed > 5f) {
-                    val (fx, fy) = LegacyDirections.unitVector(bodyDirection)
+                    val (fx, fy) = LegacyDirections.unitVectorFine(bodyAngle)
                     verticalSpeed += spec.motion.lift * (velocityX * fx + velocityY * fy) * STEP_SECONDS
                     if (height <= 1 && !onRunway) queueDestroy()
                 }
@@ -1944,6 +1989,8 @@ class Tank(state: State) :
     data class State(
         @SerialName("body") val body: BoxBody = BoxBody(),
         @SerialName("bodyDirection") val bodyDirection: Int = 0,
+        /** Fine hull angle (1024 to a turn); -1 (whole directions, older scenes): [bodyDirection]. */
+        @SerialName("bodyAngle") val bodyAngle: Int = -1,
         @SerialName("turretDirection") val turretDirection: Int = 0,
         /** Fine turret angle (1024 to a turn); -1 (older scenes): [turretDirection]. */
         @SerialName("turretAngle") val turretAngle: Int = -1,

@@ -99,6 +99,42 @@ class SmoothTurretTest {
         match.dispose()
     }
 
+    @Test
+    fun `classic hull turns in whole directions whatever the steered angle`() {
+        val match = start(Ruleset.CLASSIC)
+        repeat(30) {
+            val tank = match.tick(mapOf(0 to PlayerIntentFrame(turnRight = true, driveAngle = 100))).playerTank()
+            assertEquals(0, tank.bodyAngle.coerceAtLeast(0) % LegacyDirections.FINE_PER_STEP, "Classic hull at ${tank.bodyAngle}")
+        }
+        match.dispose()
+    }
+
+    @Test
+    fun `extended hull turns a little every step and stops on the steered angle`() {
+        val match = start(Ruleset.EXTENDED)
+        repeat(3) { match.tick(mapOf(0 to PlayerIntentFrame(turnRight = true))) }
+        assertEquals(21, match.snapshot().playerTank().bodyAngle)
+        repeat(30) { match.tick(mapOf(0 to PlayerIntentFrame(driveAngle = 900))) }
+        val tank = match.snapshot().playerTank()
+        assertEquals(900, tank.bodyAngle)
+        assertEquals(14, tank.bodyDirection)
+        match.dispose()
+    }
+
+    @Test
+    fun `extended vehicles drive the exact way the hull faces`() {
+        val match = start(Ruleset.EXTENDED)
+        repeat(30) { match.tick(mapOf(0 to PlayerIntentFrame(driveAngle = 100))) }
+        val from = match.snapshot().playerTank()
+        assertEquals(100, from.bodyAngle)
+        var to = from
+        repeat(150) { to = match.tick(mapOf(0 to PlayerIntentFrame(forward = true, driveAngle = 100))).playerTank() }
+        assertTrue(abs(to.x - from.x) + abs(to.y - from.y) > 40, "the vehicle should have driven")
+        val driven = LegacyDirections.fineFromAngle(to.x - from.x, to.y - from.y)
+        assertTrue(abs(LegacyDirections.fineDelta(100, driven)) <= 6, "it drove at $driven, not 100")
+        match.dispose()
+    }
+
     private fun start(ruleset: Ruleset): Match =
         Match.fromCanonicalMap(openField(), ruleset = ruleset).also { it.initialize() }
 

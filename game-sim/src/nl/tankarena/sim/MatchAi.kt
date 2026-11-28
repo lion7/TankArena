@@ -8,7 +8,7 @@ internal fun Match.stepAiTanks() {
     aiObjectsTick = -1
     for (ai in allTanks) {
         if (ai.playerIndex >= 0 || !ai.computer || ai.armor <= 0) continue
-        ai.applyIntent(ComputerTankAi.control(ai, aiWorld))
+        ai.applyIntent(ComputerTankAi.control(ai, aiWorld), byComputer = true)
     }
 }
 

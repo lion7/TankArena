@@ -163,7 +163,12 @@ object ControlMapping {
             frame.copy(aimLeft = turn && turnLeft(heading.turret), aimRight = turn && !turnLeft(heading.turret))
         } else {
             val turn = wanted != heading.body
-            frame.copy(forward = true, turnLeft = turn && turnLeft(heading.body), turnRight = turn && !turnLeft(heading.body))
+            frame.copy(
+                forward = true,
+                turnLeft = turn && turnLeft(heading.body),
+                turnRight = turn && !turnLeft(heading.body),
+                driveAngle = LegacyDirections.fineFromAngle(x, y),
+            )
         }
     }
 }

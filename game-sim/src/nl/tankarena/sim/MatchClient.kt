@@ -93,6 +93,7 @@ private fun InputFrame.toIntent(): PlayerIntentFrame = PlayerIntentFrame(
     pointX = pointX,
     pointY = pointY,
     aimAngle = aimAngle,
+    driveAngle = driveAngle,
 )
 
 /**

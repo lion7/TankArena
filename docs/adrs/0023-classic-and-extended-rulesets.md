@@ -63,7 +63,7 @@ One game core with a **ruleset**, `Ruleset.CLASSIC` or `Ruleset.EXTENDED` (`:gam
   more of the map; **smooth motion** draws vehicles, shots and cameras between the 33 steps a second,
   one step (30 ms) late, snapping on jumps (`StepInterpolation`); turrets turn between steps too.
 - **Rule changes are flags** of `RuleFlags`, each named and documented, never ad-hoc `if`s. Classic has
-  every flag off. Extended has seven:
+  every flag off. Extended has eight:
   - `stackedComputerVehiclesSurvive`: computer vehicles that overlap at the start do not destroy each
     other;
   - `oneVehiclePerPlayer`: in player vs player each player gets one vehicle, not one per pad;
@@ -76,6 +76,10 @@ One game core with a **ruleset**, `Ruleset.CLASSIC` or `Ruleset.EXTENDED` (`:gam
     angle is an integer, 1024 to a turn (64 per original direction, so Classic's 16 map onto it
     exactly). Snapshots carry it as `turretAngle`, and the renderer draws the nearest of the 16 turret
     frames, rotated by the rest (at most ±11.25°) about the tile's centre.
+  - `smoothHull`: a player's hull turns smoothly too, the same way, towards the exact way a stick
+    steers with direct steering (`driveAngle`), and drives and is pushed along that exact angle. Its
+    picture and mask are the nearest of the 16, drawn rotated by the rest. The computer's vehicles,
+    whose steering thinks in the 16 directions, turn hull and turret by whole directions.
 - **A rules version per ruleset:** `GAME_RULES_VERSION` (Classic) and `EXTENDED_RULES_VERSION`. A
   Classic change bumps both; an Extended-only change bumps only Extended. Recordings store the
   ruleset (older ones read as Classic).

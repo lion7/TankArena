@@ -27,7 +27,8 @@ internal class TankActor(
     height = LEGACY_TILE_SIZE,
 ) {
     private var tankType: Int = 0
-    private var bodyDirection: Int = 0
+    /** The hull's fine angle (1024 to a turn); between the 16 frames with Extended's smooth hull. */
+    private var bodyAngle: Int = 0
     /** The turret's fine angle (1024 to a turn); between the 16 frames with Extended's smooth turret. */
     private var turretAngle: Int = 0
     private var alive: Boolean = true
@@ -52,7 +53,7 @@ internal class TankActor(
         visible = (!state.cloaked || ownVehicle) && state.cloakFlash
         chopper = state.chopper
         tankType = state.tankType
-        bodyDirection = state.bodyDirection
+        bodyAngle = if (state.bodyAngle >= 0) state.bodyAngle else LegacyDirections.toFine(state.bodyDirection)
         turretAngle = if (state.turretAngle >= 0) state.turretAngle else LegacyDirections.toFine(state.turretDirection)
         alive = state.alive
         shielded = state.shielded
@@ -90,7 +91,7 @@ internal class TankActor(
     private fun bodyName(): String = when {
         height < 1 -> LegacySpriteResources.nameForTankBody(tankType, PIT_FRAME_BASE - height)
         !alive -> LegacySpriteResources.nameForTankBody(tankType, WRECK_FRAME)
-        else -> LegacySpriteResources.nameForTankBody(tankType, LegacySpriteResources.tankBodyFrameForFacing(bodyDirection) + trackFrame)
+        else -> LegacySpriteResources.nameForTankBody(tankType, LegacyDirections.fromFine(bodyAngle) + trackFrame)
     }
 
     /** The turret on top (frame `32 + ldir`), none in a pit or as a wreck. */
@@ -101,10 +102,13 @@ internal class TankActor(
             LegacySpriteResources.nameForTankBody(tankType, TURRET_FRAME_OFFSET + LegacyDirections.fromFine(turretAngle))
         }
 
-    /** How far the turret is past its frame (the nearest of the 16), in degrees: within ±11.25. */
-    private fun turretLeftoverDegrees(): Float =
-        LegacyDirections.fineDelta(LegacyDirections.toFine(LegacyDirections.fromFine(turretAngle)), turretAngle) *
+    /** How far [angle] is past its frame (the nearest of the 16), in degrees: within ±11.25. */
+    private fun leftoverDegrees(angle: Int): Float =
+        LegacyDirections.fineDelta(LegacyDirections.toFine(LegacyDirections.fromFine(angle)), angle) *
             360f / LegacyDirections.FINE_STEPS
+
+    /** The hull's leftover: only the driving frames have a direction (not a wreck or a sinking vehicle). */
+    private fun bodyLeftoverDegrees(): Float = if (height < 1 || !alive) 0f else leftoverDegrees(bodyAngle)
 
     // Drawn for every vehicle in every frame: no lists, so nothing to collect afterwards.
     override fun DrawScope.draw() {
@@ -117,17 +121,26 @@ internal class TankActor(
         // a helicopter's rotor too.
         // The turret frames turn about the tile's centre; Extended's smooth turret turns the nearest
         // one the rest of the way.
-        val leftover = turretLeftoverDegrees()
+        val leftover = leftoverDegrees(turretAngle)
+        val bodyLeftover = bodyLeftoverDegrees()
         val pivot = LEGACY_TILE_SIZE / 2f
         if (height > 1) {
-            drawLegacyShadow(body, height, 2 * height)
+            rotate(bodyLeftover, pivot = Offset(pivot + height, pivot + 2 * height)) {
+                drawLegacyShadow(body, height, 2 * height)
+            }
             if (chopper && turret != null) {
                 rotate(leftover, pivot = Offset(pivot + height, pivot + 2 * height)) {
                     drawLegacyShadow(turret, height, 2 * height)
                 }
             }
         }
-        drawSprite(body, x = 0f, y = 0f, width = LEGACY_TILE_SIZE, height = LEGACY_TILE_SIZE)
+        if (bodyLeftover == 0f) {
+            drawSprite(body, x = 0f, y = 0f, width = LEGACY_TILE_SIZE, height = LEGACY_TILE_SIZE)
+        } else {
+            rotate(bodyLeftover, pivot = Offset(pivot, pivot)) {
+                drawSprite(body, x = 0f, y = 0f, width = LEGACY_TILE_SIZE, height = LEGACY_TILE_SIZE)
+            }
+        }
         if (turret != null) {
             if (leftover == 0f) {
                 drawSprite(turret, x = 0f, y = 0f, width = LEGACY_TILE_SIZE, height = LEGACY_TILE_SIZE)

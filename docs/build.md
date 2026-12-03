@@ -76,9 +76,10 @@ jar is fine there) on a Java 25 runtime, and runs as an unprivileged user on por
   `main`. Tags: `sha-<commit>`, `latest`, and the version for `v*` tags.
 - `packaging/build-relay.sh` builds it locally; `PUSH=1` pushes it (after `docker login ghcr.io`).
 - The image starts the relay with `--behind-proxy`. Behind the TLS proxy, the relay takes the
-  guest's address from `X-Forwarded-For`, so it limits wrong code guesses per player. Without a
-  proxy, run it with `--port 47310` instead. The proxy must drop any `X-Forwarded-For` the client
-  sent.
+  guest's address from the last `X-Forwarded-For` entry, the one the proxy appended, so it limits
+  wrong code guesses per player and a guest cannot pick its own address. Without a proxy, run it
+  with `--port 47310` instead. Exactly one proxy may sit in front: a second one would make the
+  first proxy's address the guest's.
 - It runs at `wss://relay.tankarena.nl`, as the `tankarena` tenant of the pegasus cluster
   (`kustomizations/tankarena/`). That is the game's default relay (`DEFAULT_RELAY` in `game-net`).
 

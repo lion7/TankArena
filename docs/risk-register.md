@@ -57,7 +57,7 @@ about detection), or *Closed* (kept briefly for the record).
 - **Risk:** `wss://relay.tankarena.nl` is a public service run by the project; abuse (code guessing,
   many tunnels) or an outage stops internet games for everyone using the default.
 - **Mitigations:** codes refused after five wrong guesses a minute per address (taken from
-  `X-Forwarded-For` behind the proxy, which drops a client's own header), at most three tunnels per
+  the last `X-Forwarded-For` entry behind the proxy, which the proxy appended), at most three tunnels per
   game, no stored data; players can set their own relay; LAN and direct play do not need it.
 
 ## Toolchain and Compose packaging

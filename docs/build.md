@@ -70,7 +70,7 @@ output: Compose 1.12's same-named jars collide in it.
 
 The relay (ADR 0028) ships as a container image, `ghcr.io/lion7/tankarena/relay`, built from
 `packaging/relay.Dockerfile`. The image holds the relay's executable jar (it has no Compose, so the
-jar is fine there) on a Java 25 runtime, and runs as an unprivileged user on port 47310.
+jar is fine there) on a Java 27 runtime, and runs as an unprivileged user on port 47310.
 
 - `.github/workflows/relay.yml` builds and pushes it when the relay or a module it uses changes on
   `main`. Tags: `sha-<commit>`, `latest`, and the version for `v*` tags.

@@ -70,7 +70,7 @@ packaging/build-relay.sh                 # ghcr.io/lion7/tankarena/relay:<commit
 PUSH=1 packaging/build-relay.sh          # and pushed (docker login ghcr.io first)
 ```
 
-`relay.Dockerfile` builds the relay's executable jar (no Compose, so no name clash) and puts it on a Java 25
+`relay.Dockerfile` builds the relay's executable jar (no Compose, so no name clash) and puts it on a Java 27
 runtime. GitHub Actions (`.github/workflows/relay.yml`) builds and pushes the same image on every relevant push.
 See [docs/build.md](../docs/build.md#relay-image).
 

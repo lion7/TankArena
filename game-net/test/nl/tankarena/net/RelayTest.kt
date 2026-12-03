@@ -106,28 +106,67 @@ class RelayTest {
         assertEquals("Too many wrong codes; wait a minute.", assertIs<ClientState.Out>(sixth.state.value).reason)
     }
 
-    @Test
-    fun `behind a proxy, guessing is limited per forwarded address`() {
-        val proxied = RelayServer(port = 0, behindProxy = true)
-        val port = proxied.start()
+    /** What the relay on [port] answers a guess of a code that does not exist, sent with [forwardedFor] if given. */
+    private fun guess(port: Int, forwardedFor: String?): String {
         val http = HttpClient { install(WebSockets) }
         try {
-            /** What the relay answers a guess of a code that does not exist, coming from [address]. */
-            fun guess(address: String): String = runBlocking {
+            return runBlocking {
                 var reason = ""
-                http.webSocket("ws://127.0.0.1:$port${RelayPaths.JOIN}AAAAAA", request = { header("X-Forwarded-For", address) }) {
+                http.webSocket("ws://127.0.0.1:$port${RelayPaths.JOIN}AAAAAA", request = { forwardedFor?.let { header("X-Forwarded-For", it) } }) {
                     val refused = NetCodec.decodeServer((incoming.receive() as Frame.Binary).readBytes())
                     reason = assertIs<ServerMessage.Refused>(refused).reason
                 }
                 reason
             }
-            repeat(5) { guess("203.0.113.1") }
-            assertEquals("Too many wrong codes; wait a minute.", guess("203.0.113.1"))
-            assertTrue("no game with the code" in guess("203.0.113.2"))
         } finally {
             http.close()
+        }
+    }
+
+    private fun behindProxy(test: (port: Int) -> Unit) {
+        val proxied = RelayServer(port = 0, behindProxy = true)
+        try {
+            test(proxied.start())
+        } finally {
             proxied.stop()
         }
+    }
+
+    @Test
+    fun `behind a proxy, guessing is limited per forwarded address`() = behindProxy { port ->
+        repeat(5) { guess(port, "203.0.113.1") }
+        assertEquals(TOO_MANY, guess(port, "203.0.113.1"))
+        assertTrue("no game with the code" in guess(port, "203.0.113.2"))
+    }
+
+    @Test
+    fun `behind a proxy, a forged leftmost X-Forwarded-For does not change the guesser's address`() = behindProxy { port ->
+        // The proxy appends the address it saw; whatever comes before it is the guest's own.
+        repeat(5) { guess(port, "198.51.100.$it, 203.0.113.9") }
+        assertEquals(TOO_MANY, guess(port, "198.51.100.77, 203.0.113.9"), "the last entry is the guesser")
+        assertEquals(TOO_MANY, guess(port, "203.0.113.9"))
+        // The same forged entry in front of another visitor is another guesser.
+        assertTrue("no game with the code" in guess(port, "198.51.100.1, 203.0.113.10"))
+    }
+
+    @Test
+    fun `behind a proxy, an IPv6 guest is limited on its own address`() = behindProxy { port ->
+        repeat(5) { guess(port, "203.0.113.9, 2001:db8::7") }
+        assertEquals(TOO_MANY, guess(port, "2001:db8::7"))
+        assertTrue("no game with the code" in guess(port, "2001:db8::7, 203.0.113.9"))
+    }
+
+    @Test
+    fun `behind a proxy without the header, the connection's address counts`() = behindProxy { port ->
+        repeat(5) { guess(port, null) }
+        assertEquals(TOO_MANY, guess(port, null))
+        assertTrue("no game with the code" in guess(port, "203.0.113.9"))
+    }
+
+    @Test
+    fun `without a proxy, a forged X-Forwarded-For is ignored`() {
+        repeat(5) { guess(relayPort, "198.51.100.$it") }
+        assertEquals(TOO_MANY, guess(relayPort, "198.51.100.99"))
     }
 
     @Test
@@ -139,5 +178,9 @@ class RelayTest {
         assertEquals("ws://relay.example.org:$RELAY_PORT", relayUrl("relay.example.org"))
         assertEquals("ws://relay.example.org:9000", relayUrl("relay.example.org:9000"))
         assertEquals("wss://relay.example.org", relayUrl("wss://relay.example.org/"))
+    }
+
+    private companion object {
+        const val TOO_MANY = "Too many wrong codes; wait a minute."
     }
 }

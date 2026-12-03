@@ -65,8 +65,9 @@ cannot be reached directly. The game messages pass through unchanged; the relay 
   only starts it (port 47310). It is Ktor CIO, a few hundred lines, and shares `game-net`'s version
   constants and nothing else.
 - TLS is left to a proxy in front of the relay; the game connects with `wss://` when the relay's
-  address says so. With `--behind-proxy` the relay takes the guest's address from `X-Forwarded-For`
-  (the proxy must drop any the guest sent); without a proxy it uses the connection's address.
+  address says so. With `--behind-proxy` the relay takes the guest's address from the last
+  `X-Forwarded-For` entry, the one the single proxy appended (earlier entries are the guest's own);
+  without a proxy it uses the connection's address.
 - State is in memory only: games by code, open tunnels. A restart drops the games and their players,
   as a host leaving does.
 - Codes are six characters from an alphabet without look-alikes (`ACDEFGHJKLMNPQRTUVWXY34679`),

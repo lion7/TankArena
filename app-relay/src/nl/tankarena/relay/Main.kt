@@ -6,7 +6,8 @@ import kotlin.system.exitProcess
 
 /**
  * `app-relay [--port <port>] [--behind-proxy]`: runs the relay until the process is stopped.
- * `--behind-proxy` trusts `X-Forwarded-For` for the guest's address (a TLS proxy in front).
+ * `--behind-proxy` takes the guest's address from the last `X-Forwarded-For` entry, the one the TLS
+ * proxy in front appended.
  */
 fun main(args: Array<String>) {
     var port: Int? = RELAY_PORT

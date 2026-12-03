@@ -37,8 +37,9 @@ import kotlin.time.Duration.Companion.seconds
  * code; a guest joining by code gets a tunnel that the host opens to the relay, and the relay copies
  * the game's messages both ways without reading them. Public games are listed at [RelayPaths.GAMES].
  * Everything is in memory. Behind a proxy ([behindProxy]) a guest's address comes from
- * `X-Forwarded-For`, so guessing is limited per player instead of for everyone at once; the proxy
- * must then drop the header the client sent itself.
+ * `X-Forwarded-For`, so guessing is limited per player instead of for everyone at once. The relay
+ * takes the last entry, the one the proxy appended: the entries before it are whatever the client
+ * sent, so a guest cannot pick its own address even when the proxy passes the header on.
  */
 class RelayServer(
     private val port: Int = RELAY_PORT,
@@ -65,7 +66,8 @@ class RelayServer(
     /** Starts listening; returns the port (useful when [port] is 0, any free one). */
     fun start(): Int {
         val engine = embeddedServer(CIO, port = port) {
-            if (behindProxy) install(XForwardedHeaders)
+            // Exactly one proxy sits in front and appends the address it saw; earlier entries are the client's own.
+            if (behindProxy) install(XForwardedHeaders) { useLastProxy() }
             install(WebSockets) {
                 pingPeriod = 5.seconds
                 timeout = 15.seconds
